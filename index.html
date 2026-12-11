@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Altitude Odyssey v9 — 2D Rocket Launch</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #040712; color: #f8fafc; user-select: none; -webkit-user-select: none; }
+
+    #stageWrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #02040a;
+    }
+
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040712;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+    }
+
+    #stage.mobile-16x9 {
+      aspect-ratio: 16 / 9;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 14px;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .device-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #101c3d, #040712 72%);
+    }
+    .device-screen.hidden { display: none; }
+    .device-card {
+      width: min(520px, 100%);
+      background: rgba(13, 21, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 22px;
+      padding: 28px;
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+    }
+    .device-card h1 { font-size: 26px; margin-bottom: 8px; }
+    .device-card p { font-size: 14px; color: #94a3b8; margin-bottom: 22px; line-height: 1.45; }
+    .device-choices {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .btn-device {
+      padding: 18px 16px;
+      border-radius: 15px;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .btn-device:hover { filter: brightness(1.08); transform: translateY(-2px); }
+    .btn-mobile {
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #041524;
+    }
+    .btn-pc {
+      background: linear-gradient(135deg, #4ade80, #16a34a);
+      color: #042410;
+    }
+    .btn-device span.sub-tag {
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    .hud {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; gap: 10px; z-index: 10; flex-wrap: wrap;
+    }
+    .panel {
+      background: rgba(9, 15, 32, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      backdrop-filter: blur(12px);
+      border-radius: 12px;
+      padding: 8px 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .stats { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.09em; color: #94a3b8; }
+    .stat-value { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .coins { color: #fbbf24; }
+    .rebirth-txt { color: #c084fc; }
+    .heaven-txt { color: #fef08a; text-shadow: 0 0 14px rgba(254, 240, 138, 0.55); }
+    .zone-badge {
+      margin-top: 4px; font-size: 11px; font-weight: 700; color: #7dd3fc;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+
+    .right-hud {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+      pointer-events: auto;
+    }
+    .hud-buttons { display: flex; gap: 6px; align-items: center; }
+    .fuel-box { min-width: 190px; pointer-events: none; }
+    .fuel-bar-bg {
+      width: 100%; height: 11px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92); overflow: hidden; margin-top: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .fuel-bar-fill {
+      height: 100%; width: 100%;
+      background: linear-gradient(90deg, #ef4444, #f59e0b 50%, #22c55e);
+      transition: width 0.06s linear;
+    }
+
+    .btn-small {
+      background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
+      padding: 7px 10px; font-size: 11px; font-weight: 800;
+      border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.28);
+      cursor: pointer;
+    }
+    .btn-small:hover { filter: brightness(1.12); }
+
+    .btn-end-run {
+      background: linear-gradient(135deg, #f43f5e, #be123c);
+      color: #fff; padding: 7px 12px; font-size: 11px; font-weight: 800;
+      border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 6px 18px rgba(244, 63, 94, 0.35);
+      cursor: pointer;
+    }
+    .btn-end-run:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-end-run:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .controls-hint {
+      position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+      background: rgba(9, 15, 32, 0.74); border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(10px);
+      padding: 6px 14px; border-radius: 999px; font-size: 11px; color: #cbd5e1;
+      pointer-events: none; z-index: 10; white-space: nowrap;
+    }
+
+    .touch-pads {
+      position: absolute; bottom: 14px; left: 14px; right: 14px;
+      display: none; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 15;
+    }
+    .touch-pads.active { display: flex; }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .touch-btn {
+      width: 60px; height: 52px; border-radius: 14px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      color: #f8fafc; font-size: 17px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .touch-btn.pressed {
+      transform: scale(0.95);
+      filter: brightness(1.25);
+    }
+    .touch-thrust {
+      width: 104px; pointer-events: auto;
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.92), rgba(234, 88, 12, 0.92));
+      color: #fff; font-size: 13px;
+    }
+
+    .overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(3, 6, 15, 0.66); backdrop-filter: blur(6px); z-index: 20; padding: 14px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      width: min(740px, 100%); max-height: 90%; overflow-y: auto;
+      background: linear-gradient(180deg, rgba(15, 23, 46, 0.97), rgba(9, 14, 29, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 18px; padding: 20px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+    }
+    .modal h1 { font-size: 22px; margin-bottom: 4px; letter-spacing: -0.02em; }
+    .modal p.sub { color: #94a3b8; font-size: 12px; margin-bottom: 14px; }
+
+    .run-summary {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+      background: rgba(30, 41, 59, 0.52); border-radius: 12px; padding: 10px;
+      margin-bottom: 14px; border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .sum-item div:first-child { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.06em; }
+    .sum-item div:last-child { font-size: 16px; font-weight: 800; margin-top: 2px; }
+
+    .upgrades-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    .rebirth-box {
+      background: rgba(59, 7, 100, 0.32);
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .upgrade-card {
+      background: rgba(20, 31, 58, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 10px 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .up-title { font-weight: 700; font-size: 13px; }
+    .up-desc { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .up-lvl { font-size: 11px; color: #38bdf8; margin-top: 3px; font-weight: 700; }
+
+    button {
+      cursor: pointer; border: none; border-radius: 10px; font-weight: 800;
+      transition: transform 0.08s ease, filter 0.15s ease, background 0.15s ease;
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    .btn-buy {
+      background: linear-gradient(180deg, #fcd34d, #f59e0b);
+      color: #090d16; padding: 8px 11px; font-size: 11px; min-width: 106px;
+    }
+    .btn-buy:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-buy:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+
+    .btn-rebirth {
+      background: linear-gradient(135deg, #c084fc, #7e22ce);
+      color: #fff; padding: 10px 14px; font-size: 11px; min-width: 165px;
+      box-shadow: 0 6px 20px rgba(168, 85, 247, 0.35);
+    }
+    .btn-rebirth:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-rebirth:disabled { background: #334155; color: #94a3b8; box-shadow: none; cursor: not-allowed; }
+
+    .actions { display: flex; justify-content: flex-end; gap: 12px; }
+    .btn-launch {
+      background: linear-gradient(135deg, #4ade80, #16a34a);
+      color: #042410; padding: 12px 22px; font-size: 14px;
+      box-shadow: 0 10px 26px rgba(34, 197, 94, 0.35);
+    }
+    .btn-launch:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+  <div class="device-screen" id="deviceScreen">
+    <div class="device-card">
+      <h1>🚀 Choose Your Device</h1>
+      <p>Are you playing on Mobile or PC? Selecting <strong>Mobile</strong> frames the game in a <strong>16:9</strong> aspect ratio with touch controls.</p>
+      <div class="device-choices">
+        <button type="button" class="btn-device btn-mobile" id="chooseMobileBtn">
+          📱 Mobile
+          <span class="sub-tag">16:9 Aspect Ratio + Touch</span>
+        </button>
+        <button type="button" class="btn-device btn-pc" id="choosePcBtn">
+          💻 PC
+          <span class="sub-tag">Full Screen + Keyboard</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="stageWrap">
+    <div id="stage">
+      <canvas id="game"></canvas>
+
+      <div class="hud">
+        <div class="panel">
+          <div class="stats">
+            <div>
+              <div class="stat-label">Altitude</div>
+              <div class="stat-value" id="altDisplay">0 m</div>
+            </div>
+            <div>
+              <div class="stat-label">Best</div>
+              <div class="stat-value" id="bestDisplay">0 m</div>
+            </div>
+            <div>
+              <div class="stat-label">Credits</div>
+              <div class="stat-value coins" id="coinsDisplay">0 ¢</div>
+            </div>
+            <div>
+              <div class="stat-label">Run Earned</div>
+              <div class="stat-value coins" id="earnedDisplay">+0 ¢</div>
+            </div>
+            <div>
+              <div class="stat-label">Rebirths</div>
+              <div class="stat-value rebirth-txt" id="rebirthDisplay">0 / 10 (1.00x)</div>
+            </div>
+          </div>
+          <div class="zone-badge" id="zoneDisplay">🌍 Launchpad • Troposphere</div>
+        </div>
+
+        <div class="right-hud">
+          <div class="panel fuel-box">
+            <div style="display:flex; justify-content:space-between; align-items:baseline;">
+              <span class="stat-label">Fuel</span>
+              <span class="stat-value" id="fuelText" style="font-size:13px;">100%</span>
+            </div>
+            <div class="fuel-bar-bg">
+              <div class="fuel-bar-fill" id="fuelBar"></div>
+            </div>
+          </div>
+          <div class="hud-buttons">
+            <button type="button" class="btn-small" id="deviceSwitchBtn">📱/💻 Mode</button>
+            <button type="button" class="btn-small" id="muteBtn">🔊 Sound On</button>
+            <button type="button" class="btn-end-run" id="endRunBtn" disabled>🛑 End Run</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-hint" id="hintBar">
+        <b>SPACE / W / ↑</b> Thrust &nbsp;•&nbsp; <b>A / D / ← / →</b> Steer &nbsp;•&nbsp; Collect <b>🪙 Coins</b> &nbsp;•&nbsp; Click <b>End Run</b> anytime
+      </div>
+
+      <div class="touch-pads" id="touchPads">
+        <div class="touch-group">
+          <button type="button" class="touch-btn" id="touchLeft">◀</button>
+          <button type="button" class="touch-btn" id="touchRight">▶</button>
+        </div>
+        <button type="button" class="touch-btn touch-thrust" id="touchThrust">🔥 THRUST</button>
+      </div>
+
+      <div class="overlay hidden" id="hangarOverlay">
+        <div class="modal">
+          <h1 id="modalTitle">🚀 Altitude Odyssey v9</h1>
+          <p class="sub" id="modalSub">All upgrades start at Lv 1 • Upward speed drops 10%/s without thrust • Reach 10 Rebirths + max upgrades for REACHED HEAVEN.</p>
+
+          <div class="run-summary" id="runSummary" style="display:none;">
+            <div class="sum-item">
+              <div>Max Altitude</div>
+              <div id="sumAlt">0 m</div>
+            </div>
+            <div class="sum-item">
+              <div>Credits Earned</div>
+              <div class="coins" id="sumEarned">+0 ¢</div>
+            </div>
+            <div class="sum-item">
+              <div>Total Balance</div>
+              <div class="coins" id="sumBalance">0 ¢</div>
+            </div>
+          </div>
+
+          <div class="upgrades-grid" id="upgradesGrid"></div>
+
+          <div class="rebirth-box">
+            <div>
+              <div class="up-title" style="color:#e9d5ff;">🌀 Rebirth Ascension (Max 10)</div>
+              <div class="up-desc">Max all upgrades to Rebirth. Resets upgrades to Lv 1 and raises upgrade max cap by +1 (up to 20).</div>
+              <div class="up-lvl" id="rebirthStatus">Rebirths: 0 / 10 • Upgrade Max Cap: 10 • Mult: 1.00x</div>
+            </div>
+            <button type="button" class="btn-rebirth" id="rebirthBtn" disabled>🌀 Max All Upgrades</button>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn-launch" id="launchBtn">🚀 Launch Rocket</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stageEl = document.getElementById("stage");
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    let deviceMode = null; // "mobile" | "pc"
+    const W = () => stageEl.clientWidth || 1;
+    const H = () => stageEl.clientHeight || 1;
+    const PX_PER_METER = 12;
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const cw = W();
+      const ch = H();
+      canvas.width = Math.max(1, Math.floor(cw * dpr));
+      canvas.height = Math.max(1, Math.floor(ch * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function applyDeviceMode(mode) {
+      const wasAlreadyChosen = deviceMode !== null;
+      const midRound = wasAlreadyChosen && state.mode === "flying";
+      deviceMode = mode;
+
+      if (mode === "mobile") {
+        stageEl.classList.add("mobile-16x9");
+        document.getElementById("touchPads").classList.add("active");
+        document.getElementById("hintBar").textContent = "Use touch buttons or keyboard • Collect 🪙 Coins • Tap End Run anytime";
+      } else {
+        stageEl.classList.remove("mobile-16x9");
+        document.getElementById("touchPads").classList.remove("active");
+        document.getElementById("hintBar").innerHTML =
+          "<b>SPACE / W / ↑</b> Thrust &nbsp;•&nbsp; <b>A / D / ← / →</b> Steer &nbsp;•&nbsp; Collect <b>🪙 Coins</b> &nbsp;•&nbsp; Click <b>End Run</b> anytime";
+      }
+
+      document.getElementById("deviceScreen").classList.add("hidden");
+
+      if (!midRound) {
+        document.getElementById("hangarOverlay").classList.remove("hidden");
+      }
+
+      requestAnimationFrame(() => {
+        resize();
+        if (state.rocket) {
+          const margin = 30;
+          state.rocket.x = Math.min(Math.max(margin, state.rocket.x || W() * 0.5), Math.max(margin, W() - margin));
+          state.rocket.vx = 0;
+        }
+      });
+    }
+
+    document.getElementById("chooseMobileBtn").addEventListener("click", () => applyDeviceMode("mobile"));
+    document.getElementById("choosePcBtn").addEventListener("click", () => applyDeviceMode("pc"));
+    document.getElementById("deviceSwitchBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.getElementById("deviceScreen").classList.remove("hidden");
+    });
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    const BASE_UPGRADE_LVL = 1;
+    const BASE_MAX_UPGRADE_LVL = 10;
+    const MAX_REBIRTHS = 10;
+
+    // --- Web Audio API Synthesizer (no thruster rumble sound) ---
+    const audio = {
+      ctx: null,
+      muted: false,
+
+      ensure() {
+        if (this.muted) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+
+      setThrustRumble() {
+        // Intentionally silent: no sound for rocket when thrusters are active
+      },
+
+      playCoin(zoneIndex = 0) {
+        const c = this.ensure();
+        if (!c) return;
+        const now = c.currentTime;
+        const baseFreq = 660 + Math.min(600, zoneIndex * 32);
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.09);
+
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      },
+
+      playUpgrade() {
+        const c = this.ensure();
+        if (!c) return;
+        const now = c.currentTime;
+        const freqs = [520, 780, 1040];
+        freqs.forEach((f, idx) => {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(f, now + idx * 0.045);
+          gain.gain.setValueAtTime(0.11, now + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.11);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now + idx * 0.045);
+          osc.stop(now + idx * 0.045 + 0.12);
+        });
+      },
+
+      playHeavenChord() {
+        const c = this.ensure();
+        if (!c) return;
+        const now = c.currentTime;
+        const chord = [523.25, 659.25, 783.99, 987.77, 1174.66];
+        chord.forEach((freq, i) => {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = i % 2 === 0 ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(freq, now + i * 0.06);
+          gain.gain.setValueAtTime(0.001, now + i * 0.06);
+          gain.gain.linearRampToValueAtTime(0.085, now + i * 0.06 + 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.06 + 1.8);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now + i * 0.06);
+          osc.stop(now + i * 0.06 + 1.9);
+        });
+      }
+    };
+
+    const ZONES = [
+      { minM: 0,      maxM: 600,     name: "Troposphere",          icon: "☁️",  coinVal: 10 },
+      { minM: 600,    maxM: 1400,    name: "Stratosphere",         icon: "🌤️", coinVal: 25 },
+      { minM: 1400,   maxM: 2400,    name: "Mesosphere",           icon: "🌌",  coinVal: 60 },
+      { minM: 2400,   maxM: 3600,    name: "Thermosphere & Aurora",  icon: "🟩",  coinVal: 140 },
+      { minM: 3600,   maxM: 5000,    name: "Exosphere",            icon: "✨",  coinVal: 320 },
+      { minM: 5000,   maxM: 6600,    name: "Low Earth Orbit",      icon: "🛰️", coinVal: 700 },
+      { minM: 6600,   maxM: 8400,    name: "Geostationary Ring",   icon: "📡",  coinVal: 1500 },
+      { minM: 8400,   maxM: 10400,   name: "Lunar Orbit",          icon: "🌕",  coinVal: 3200 },
+      { minM: 10400,  maxM: 12600,   name: "Cislunar Deep Space",  icon: "🌑",  coinVal: 6500 },
+      { minM: 12600,  maxM: 15000,   name: "Solar Wind Corridor",  icon: "☀️", coinVal: 13000 },
+      { minM: 15000,  maxM: 17600,   name: "Inner Planet Belt",    icon: "🟠",  coinVal: 25000 },
+      { minM: 17600,  maxM: 20400,   name: "Gas Giant Sector",     icon: "🪐",  coinVal: 48000 },
+      { minM: 20400,  maxM: 23400,   name: "Ice Giant Expanse",    icon: "🔵",  coinVal: 90000 },
+      { minM: 23400,  maxM: 26600,   name: "Kuiper Halo",          icon: "❄️", coinVal: 165000 },
+      { minM: 26600,  maxM: 30000,   name: "Heliopause Edge",      icon: "🛡️", coinVal: 300000 },
+      { minM: 30000,  maxM: 34000,   name: "Nebula Drift",         icon: "🪻",  coinVal: 550000 },
+      { minM: 34000,  maxM: 38500,   name: "Star Cluster Realm",   icon: "🌟",  coinVal: 1000000 },
+      { minM: 38500,  maxM: 43500,   name: "Deep Galaxies",        icon: "🌀",  coinVal: 1850000 },
+      { minM: 43500,  maxM: 50000,   name: "Singularity Horizon",  icon: "🕳️", coinVal: 3500000 },
+      { minM: 50000,  maxM: Infinity,  name: "Heaven",               icon: "👼",  coinVal: 7500000 }
+    ];
+
+    const UPGRADE_DEFS = [
+      {
+        id: "thrust",
+        name: "🔥 Thruster Power",
+        desc: "Boosts climb acceleration & exhaust stage.",
+        baseCost: 2500,
+        costMult: 1.72,
+        effectText: (lvl) => `+${lvl * 10}% thrust`
+      },
+      {
+        id: "fuelCap",
+        name: "⛽ Fuel Tank Size",
+        desc: "Increases total fuel capacity.",
+        baseCost: 2200,
+        costMult: 1.68,
+        effectText: (lvl) => `${100 + lvl * 24} units`
+      },
+      {
+        id: "efficiency",
+        name: "🌀 Fuel Efficiency",
+        desc: "Lowers fuel consumption rate.",
+        baseCost: 3500,
+        costMult: 1.75,
+        effectText: (lvl) => `-${Math.min(65, lvl * 3.25).toFixed(1)}% burn`
+      },
+      {
+        id: "payout",
+        name: "💎 Telemetry Payout",
+        desc: "Increases credits per meter & coin value.",
+        baseCost: 4000,
+        costMult: 1.78,
+        effectText: (lvl) => `${(1 + lvl * 0.25).toFixed(2)}x credits`
+      }
+    ];
+
+    function getUpgradeMaxLvl() {
+      return BASE_MAX_UPGRADE_LVL + state.rebirths;
+    }
+
+    function getRebirthMult() {
+      return 1 + state.rebirths * 0.5;
+    }
+
+    function areAllUpgradesMaxed() {
+      const maxLvl = getUpgradeMaxLvl();
+      return UPGRADE_DEFS.every((def) => state.upgrades[def.id] >= maxLvl);
+    }
+
+    function hasReachedHeavenLimit() {
+      return state.rebirths >= MAX_REBIRTHS && areAllUpgradesMaxed();
+    }
+
+    const state = {
+      mode: "hangar",
+      credits: 0,
+      bestAltitude: 0,
+      rebirths: 0,
+      upgrades: {
+        thrust: BASE_UPGRADE_LVL,
+        fuelCap: BASE_UPGRADE_LVL,
+        efficiency: BASE_UPGRADE_LVL,
+        payout: BASE_UPGRADE_LVL
+      },
+      altitude: 0,
+      maxRunAltitude: 0,
+      runEarnedCredits: 0,
+      lastAwardedMeter: 0,
+      lastZoneIndex: 0,
+      _creditFrac: 0,
+      enteredHeavenThisRun: false,
+      shakeIntensity: 0,
+      fuel: 100,
+      maxFuel: 100,
+      rocket: { x: 0, y: 0, vx: 0, vy: 0, angle: 0, thrusting: false, flamePhase: 0 },
+      particles: [],
+      smoke: [],
+      coins: [],
+      stars: [],
+      clouds: [],
+      auroras: [],
+      galaxies: [],
+      mountains: [],
+      moon: { xRatio: 0.78, altM: 9200, radius: 64 },
+      planet: { xRatio: 0.24, altM: 18800, radius: 82 },
+      spawnCursorM: 100
+    };
+
+    function formatNum(n) {
+      return Math.floor(n).toLocaleString("en-US");
+    }
+
+    function getUpgradeCost(def, lvl) {
+      const stepsAboveBase = Math.max(0, lvl - BASE_UPGRADE_LVL);
+      return Math.round(def.baseCost * Math.pow(def.costMult, stepsAboveBase));
+    }
+
+    function generateWorldProps() {
+      state.stars = Array.from({ length: 360 }, () => ({
+        xRatio: Math.random(),
+        altM: 1400 + Math.random() * 52000,
+        size: 0.7 + Math.random() * 2.4,
+        twinkle: Math.random() * Math.PI * 2,
+        hue: Math.random() < 0.25 ? (Math.random() < 0.5 ? "186,230,253" : "253,230,138") : "255,255,255"
+      }));
+
+      state.clouds = Array.from({ length: 44 }, (_, i) => ({
+        xRatio: Math.random(),
+        altM: 45 + i * 32 + Math.random() * 16,
+        w: 105 + Math.random() * 135,
+        h: 28 + Math.random() * 24,
+        puffs: 3 + Math.floor(Math.random() * 3),
+        speed: (Math.random() - 0.5) * 14,
+        shade: 0.65 + Math.random() * 0.25
+      }));
+
+      state.auroras = [
+        { altM: 2900, color: "rgba(52, 211, 153, 0.24)", phase: 0 },
+        { altM: 3400, color: "rgba(56, 189, 248, 0.22)", phase: 2.1 }
+      ];
+
+      state.galaxies = [
+        { xRatio: 0.24, altM: 16500, rx: 175, ry: 50, tilt: -0.32, core: "rgba(255,250,240,0.95)", mid: "rgba(192,132,252,0.42)", outer: "rgba(56,189,248,0.16)" },
+        { xRatio: 0.76, altM: 25000, rx: 205, ry: 58, tilt: 0.36,  core: "rgba(255,245,250,0.95)", mid: "rgba(244,114,182,0.38)", outer: "rgba(129,140,248,0.18)" },
+        { xRatio: 0.35, altM: 35000, rx: 190, ry: 54, tilt: -0.18, core: "rgba(240,253,250,0.95)", mid: "rgba(45,212,191,0.35)", outer: "rgba(168,85,247,0.18)" },
+        { xRatio: 0.70, altM: 44000, rx: 225, ry: 65, tilt: 0.24,  core: "rgba(254,249,195,0.95)", mid: "rgba(251,146,60,0.34)", outer: "rgba(99,102,241,0.18)" }
+      ];
+
+      state.mountains = [
+        { x: -0.05, w: 0.38, h: 125, c1: "#1e3a5f", c2: "#0f233d" },
+        { x: 0.22,  w: 0.44, h: 165, c1: "#264973", c2: "#132a47" },
+        { x: 0.54,  w: 0.42, h: 140, c1: "#1e3a5f", c2: "#0f233d" },
+        { x: 0.78,  w: 0.35, h: 110, c1: "#2a5180", c2: "#152f4f" }
+      ];
+    }
+    generateWorldProps();
+
+    function getCurrentZoneIndex(altM) {
+      for (let i = 0; i < ZONES.length; i++) {
+        if (altM >= ZONES[i].minM && altM < ZONES[i].maxM) return i;
+      }
+      return ZONES.length - 1;
+    }
+
+    function getCurrentZone(altM) {
+      return ZONES[getCurrentZoneIndex(altM)];
+    }
+
+    function spawnCoinsUpTo(targetM) {
+      while (state.spawnCursorM < targetM) {
+        const m = state.spawnCursorM;
+        state.spawnCursorM += 55 + Math.random() * 45;
+        const zone = getCurrentZone(m);
+        state.coins.push({
+          x: 65 + Math.random() * Math.max(80, W() - 130),
+          altM: m + Math.random() * 18,
+          r: 15,
+          baseValue: zone.coinVal,
+          pulse: Math.random() * Math.PI * 2,
+          collected: false
+        });
+      }
+    }
+
+    function startLaunch() {
+      if (state.mode === "flying") return;
+      audio.ensure();
+
+      state.maxFuel = 100 + state.upgrades.fuelCap * 24;
+      state.fuel = state.maxFuel;
+      state.altitude = 0;
+      state.maxRunAltitude = 0;
+      state.runEarnedCredits = 0;
+      state.lastAwardedMeter = 0;
+      state.lastZoneIndex = 0;
+      state._creditFrac = 0;
+      state.enteredHeavenThisRun = false;
+      state.shakeIntensity = 7.0;
+      state.coins = [];
+      state.particles = [];
+      state.smoke = [];
+      state.spawnCursorM = 85;
+
+      state.rocket = {
+        x: Math.min(Math.max(30, W() * 0.5), Math.max(30, W() - 30)),
+        y: 0,
+        vx: 0,
+        vy: 14,
+        angle: 0,
+        thrusting: true,
+        flamePhase: 0
+      };
+
+      spawnCoinsUpTo(800);
+      state.mode = "flying";
+      document.getElementById("hangarOverlay").classList.add("hidden");
+      document.getElementById("endRunBtn").disabled = false;
+      updateHUD();
+    }
+
+    function endRun(reasonText) {
+      if (state.mode !== "flying") return;
+      state.mode = "ended";
+      document.getElementById("endRunBtn").disabled = true;
+
+      if (state.maxRunAltitude > state.bestAltitude) {
+        state.bestAltitude = state.maxRunAltitude;
+      }
+
+      document.getElementById("modalTitle").textContent = reasonText || "🛑 Run Ended";
+      document.getElementById("modalSub").textContent =
+        "Run complete. Buy upgrades, Rebirth once all upgrades are maxed, or launch again.";
+
+      document.getElementById("runSummary").style.display = "grid";
+      document.getElementById("sumAlt").textContent = `${formatNum(state.maxRunAltitude)} m`;
+      document.getElementById("sumEarned").textContent = `+${formatNum(state.runEarnedCredits)} ¢`;
+      document.getElementById("sumBalance").textContent = `${formatNum(state.credits)} ¢`;
+
+      renderUpgrades();
+      document.getElementById("hangarOverlay").classList.remove("hidden");
+      updateHUD();
+    }
+
+    function doRebirth() {
+      if (state.rebirths >= MAX_REBIRTHS || !areAllUpgradesMaxed()) return;
+      audio.playUpgrade();
+
+      state.rebirths += 1;
+      state.upgrades = {
+        thrust: BASE_UPGRADE_LVL,
+        fuelCap: BASE_UPGRADE_LVL,
+        efficiency: BASE_UPGRADE_LVL,
+        payout: BASE_UPGRADE_LVL
+      };
+
+      renderUpgrades();
+      updateHUD();
+    }
+
+    function renderUpgrades() {
+      const grid = document.getElementById("upgradesGrid");
+      const maxLvl = getUpgradeMaxLvl();
+      grid.innerHTML = "";
+      for (const def of UPGRADE_DEFS) {
+        const lvl = state.upgrades[def.id];
+        const maxed = lvl >= maxLvl;
+        const cost = getUpgradeCost(def, lvl);
+        const canAfford = !maxed && state.credits >= cost;
+
+        const card = document.createElement("div");
+        card.className = "upgrade-card";
+        card.innerHTML = `
+          <div>
+            <div class="up-title">${def.name}</div>
+            <div class="up-desc">${def.desc}</div>
+            <div class="up-lvl">Lv ${lvl}/${maxLvl} • ${def.effectText(lvl)}</div>
+          </div>
+          <button type="button" class="btn-buy" ${canAfford ? "" : "disabled"}>
+            ${maxed ? "MAXED" : `Buy ${formatNum(cost)} ¢`}
+          </button>
+        `;
+        const btn = card.querySelector("button");
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!maxed && state.credits >= cost) {
+            state.credits -= cost;
+            state.upgrades[def.id] += 1;
+            audio.playUpgrade();
+            renderUpgrades();
+            updateHUD();
+          }
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    document.getElementById("launchBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startLaunch();
+    });
+
+    document.getElementById("endRunBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      endRun("🛑 Run Ended Manually");
+    });
+
+    document.getElementById("rebirthBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      doRebirth();
+    });
+
+    document.getElementById("muteBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      audio.muted = !audio.muted;
+      document.getElementById("muteBtn").textContent = audio.muted ? "🔇 Muted" : "🔊 Sound On";
+      if (!audio.muted) {
+        audio.ensure();
+      }
+    });
+
+    function awardDistanceCredits() {
+      const currentM = Math.floor(state.altitude);
+      if (currentM > state.lastAwardedMeter) {
+        const deltaM = currentM - state.lastAwardedMeter;
+        state.lastAwardedMeter = currentM;
+
+        const baseRate = 0.3;
+        const altScale = 1 + Math.pow(currentM / 1800, 1.05);
+        const upgradeMult = 1 + state.upgrades.payout * 0.25;
+        const raw = deltaM * baseRate * altScale * upgradeMult * getRebirthMult();
+        const whole = Math.floor(raw);
+        state._creditFrac += raw - whole;
+        let gained = whole;
+        if (state._creditFrac >= 1) {
+          const extra = Math.floor(state._creditFrac);
+          gained += extra;
+          state._creditFrac -= extra;
+        }
+        if (gained > 0) {
+          state.credits += gained;
+          state.runEarnedCredits += gained;
+        }
+      }
+    }
+
+    function updateHUD() {
+      const alt = Math.floor(state.altitude);
+      const best = Math.floor(Math.max(state.bestAltitude, state.maxRunAltitude));
+      const maxLvl = getUpgradeMaxLvl();
+      const allMaxed = areAllUpgradesMaxed();
+      const rebirthMaxed = state.rebirths >= MAX_REBIRTHS;
+      const reachedHeavenLimit = hasReachedHeavenLimit();
+
+      document.getElementById("altDisplay").textContent = `${formatNum(alt)} m`;
+      document.getElementById("bestDisplay").textContent = `${formatNum(best)} m`;
+      document.getElementById("coinsDisplay").textContent = `${formatNum(state.credits)} ¢`;
+      document.getElementById("sumBalance").textContent = `${formatNum(state.credits)} ¢`;
+      document.getElementById("earnedDisplay").textContent = `+${formatNum(state.runEarnedCredits)} ¢`;
+
+      const rebirthEl = document.getElementById("rebirthDisplay");
+      if (reachedHeavenLimit) {
+        rebirthEl.className = "stat-value heaven-txt";
+        rebirthEl.textContent = "REACHED HEAVEN";
+      } else {
+        rebirthEl.className = "stat-value rebirth-txt";
+        rebirthEl.textContent = `${state.rebirths} / ${MAX_REBIRTHS} (${getRebirthMult().toFixed(2)}x)`;
+      }
+
+      const pct = state.maxFuel > 0 ? Math.max(0, Math.min(100, (state.fuel / state.maxFuel) * 100)) : 0;
+      document.getElementById("fuelBar").style.width = `${pct}%`;
+      document.getElementById("fuelText").textContent = `${Math.ceil(pct)}%`;
+
+      const zone = getCurrentZone(alt);
+      document.getElementById("zoneDisplay").textContent =
+        `${zone.icon} ${zone.name} • Coin: ${formatNum(zone.coinVal)} ¢ (${formatNum(alt)} m)`;
+
+      const rebirthBtn = document.getElementById("rebirthBtn");
+      const rebirthStatus = document.getElementById("rebirthStatus");
+      rebirthStatus.textContent =
+        `Rebirths: ${state.rebirths} / ${MAX_REBIRTHS} • Upgrade Max Cap: ${maxLvl} • Mult: ${getRebirthMult().toFixed(2)}x`;
+
+      if (reachedHeavenLimit) {
+        rebirthBtn.disabled = true;
+        rebirthBtn.textContent = "REACHED HEAVEN";
+      } else if (rebirthMaxed) {
+        rebirthBtn.disabled = true;
+        rebirthBtn.textContent = "MAX REBIRTHS";
+      } else if (allMaxed) {
+        rebirthBtn.disabled = false;
+        rebirthBtn.textContent = `🌀 Rebirth (Cap → ${maxLvl + 1})`;
+      } else {
+        rebirthBtn.disabled = true;
+        rebirthBtn.textContent = `🌀 Max All (Lv ${maxLvl})`;
+      }
+    }
+
+    const keys = new Set();
+    const touchState = { left: false, right: false, thrust: false };
+
+    function bindTouchHold(id, prop) {
+      const el = document.getElementById(id);
+      const press = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        touchState[prop] = true;
+        el.classList.add("pressed");
+        audio.ensure();
+      };
+      const release = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        touchState[prop] = false;
+        el.classList.remove("pressed");
+      };
+      el.addEventListener("pointerdown", press);
+      el.addEventListener("pointerup", release);
+      el.addEventListener("pointercancel", release);
+      el.addEventListener("touchstart", press, { passive: false });
+      el.addEventListener("touchend", release, { passive: false });
+      el.addEventListener("touchcancel", release, { passive: false });
+    }
+    bindTouchHold("touchLeft", "left");
+    bindTouchHold("touchRight", "right");
+    bindTouchHold("touchThrust", "thrust");
+
+    window.addEventListener("blur", () => {
+      touchState.left = false;
+      touchState.right = false;
+      touchState.thrust = false;
+      document.querySelectorAll(".touch-btn.pressed").forEach((b) => b.classList.remove("pressed"));
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        e.preventDefault();
+      }
+      keys.add(e.code);
+      if (e.code === "Space" && state.mode !== "flying" && deviceMode) {
+        startLaunch();
+      }
+    });
+    window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+    function getExhaustPalette(thrustLvl) {
+      if (thrustLvl >= 14) {
+        return { core: "#e0f2fe", mid: "#38bdf8", outer: "rgba(168, 85, 247, 0)", scale: 1.55 };
+      }
+      if (thrustLvl >= 8) {
+        return { core: "#fef9c3", mid: "#facc15", outer: "rgba(249, 115, 22, 0)", scale: 1.3 };
+      }
+      return { core: "#fef08a", mid: "#f97316", outer: "rgba(239, 68, 68, 0)", scale: 1.0 };
+    }
+
+    function spawnExhaust(x, screenY) {
+      const thrustLvl = state.upgrades.thrust;
+      const pal = getExhaustPalette(thrustLvl);
+      const count = 3 + Math.min(5, Math.floor(thrustLvl / 3));
+      for (let i = 0; i < count; i++) {
+        state.particles.push({
+          x: x + (Math.random() - 0.5) * (10 + pal.scale * 3),
+          y: screenY + 24,
+          vx: (Math.random() - 0.5) * 75 - state.rocket.vx * 0.2,
+          vy: (125 + Math.random() * 145) * pal.scale,
+          life: 0.22 + Math.random() * 0.18,
+          maxLife: 0.4,
+          size: (5 + Math.random() * 6) * pal.scale
+        });
+      }
+      if (state.altitude < 900 && Math.random() < 0.55) {
+        state.smoke.push({
+          x: x + (Math.random() - 0.5) * 18,
+          y: screenY + 28,
+          vx: (Math.random() - 0.5) * 45,
+          vy: 60 + Math.random() * 55,
+          life: 0.7 + Math.random() * 0.5,
+          maxLife: 1.2,
+          size: 10 + Math.random() * 12
+        });
+      }
+    }
+
+    function update(dt) {
+      dt = Math.min(dt, 0.05);
+
+      if (state.shakeIntensity > 0) {
+        state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 16);
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      for (let i = state.smoke.length - 1; i >= 0; i--) {
+        const s = state.smoke[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.size += 14 * dt;
+        s.life -= dt;
+        if (s.life <= 0) state.smoke.splice(i, 1);
+      }
+
+      if (state.mode !== "flying") {
+        return;
+      }
+
+      const r = state.rocket;
+      r.flamePhase += dt * 28;
+
+      const wantThrust = keys.has("Space") || keys.has("KeyW") || keys.has("ArrowUp") || touchState.thrust;
+      const steerLeft = keys.has("KeyA") || keys.has("ArrowLeft") || touchState.left;
+      const steerRight = keys.has("KeyD") || keys.has("ArrowRight") || touchState.right;
+
+      r.thrusting = wantThrust && state.fuel > 0;
+
+      const rebirthThrustBonus = 1 + state.rebirths * 0.1;
+      const thrustAccel = 22 * (1 + state.upgrades.thrust * 0.10) * rebirthThrustBonus;
+      const gravity = 14;
+      const burnRate = 16.5 * Math.max(0.35, 1 - state.upgrades.efficiency * 0.0325);
+
+      if (r.thrusting) {
+        r.vy += thrustAccel * dt;
+        state.fuel = Math.max(0, state.fuel - burnRate * dt);
+        spawnExhaust(r.x, H() * 0.62);
+      } else if (r.vy > 0) {
+        r.vy *= Math.pow(0.9, dt);
+      }
+
+      r.vy -= gravity * dt;
+
+      const steerAccel = 410;
+      if (steerLeft) r.vx -= steerAccel * dt;
+      if (steerRight) r.vx += steerAccel * dt;
+      if (!steerLeft && !steerRight) r.vx *= Math.pow(0.16, dt);
+
+      r.vx = Math.max(-380, Math.min(380, r.vx));
+      r.angle = (r.vx / 380) * 0.36;
+
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+
+      const margin = 30;
+      const maxX = Math.max(margin, W() - margin);
+      if (r.x < margin) { r.x = margin; r.vx = 0; }
+      if (r.x > maxX) { r.x = maxX; r.vx = 0; }
+
+      if (r.y <= 0) {
+        r.y = 0;
+        if (state.altitude > 2 && r.vy < 0) {
+          endRun("⛽ Landed on Surface");
+          return;
+        }
+      }
+
+      state.altitude = Math.max(0, r.y);
+      if (state.altitude > state.maxRunAltitude) {
+        state.maxRunAltitude = state.altitude;
+        if (state.maxRunAltitude > state.bestAltitude) {
+          state.bestAltitude = state.maxRunAltitude;
+        }
+      }
+
+      const currentZoneIdx = getCurrentZoneIndex(state.altitude);
+      if (currentZoneIdx > state.lastZoneIndex) {
+        state.lastZoneIndex = currentZoneIdx;
+        state.shakeIntensity = Math.max(state.shakeIntensity, 7.0);
+      }
+
+      if (!state.enteredHeavenThisRun && state.altitude >= 50000) {
+        state.enteredHeavenThisRun = true;
+        audio.playHeavenChord();
+      }
+
+      awardDistanceCredits();
+      spawnCoinsUpTo(state.altitude + 1100);
+
+      for (const coin of state.coins) {
+        if (coin.collected) continue;
+        coin.pulse += dt * 4.5;
+        const coinScreenY = H() * 0.62 - (coin.altM - r.y) * PX_PER_METER;
+        const rocketScreenY = H() * 0.62;
+        if (Math.hypot(coin.x - r.x, coinScreenY - rocketScreenY) < coin.r + 26) {
+          coin.collected = true;
+          const zIdx = getCurrentZoneIndex(coin.altM);
+          const zone = ZONES[zIdx];
+          const upgradeMult = 1 + state.upgrades.payout * 0.25;
+          const gained = Math.round(zone.coinVal * upgradeMult * getRebirthMult());
+          state.credits += gained;
+          state.runEarnedCredits += gained;
+          audio.playCoin(zIdx);
+        }
+      }
+
+      if (state.fuel <= 0 && r.vy < -22 && r.y < 14) {
+        endRun("⛽ Out of Fuel — Touchdown");
+        return;
+      }
+
+      updateHUD();
+    }
+
+    function lerpRgb(c1, c2, t) {
+      t = Math.max(0, Math.min(1, t));
+      return [
+        Math.round(c1[0] + (c2[0] - c1[0]) * t),
+        Math.round(c1[1] + (c2[1] - c1[1]) * t),
+        Math.round(c1[2] + (c2[2] - c1[2]) * t)
+      ];
+    }
+
+    function drawSky(altM) {
+      let top, bot;
+      if (altM < 700) {
+        const t = altM / 700;
+        top = lerpRgb([14, 116, 214], [12, 54, 130], t);
+        bot = lerpRgb([186, 230, 253], [96, 165, 250], t);
+      } else if (altM < 2500) {
+        const t = (altM - 700) / 1800;
+        top = lerpRgb([12, 54, 130], [5, 9, 25], t);
+        bot = lerpRgb([96, 165, 250], [20, 32, 72], t);
+      } else if (altM < 46000) {
+        const t = (altM - 2500) / 43500;
+        top = lerpRgb([5, 9, 25], [2, 3, 10], t);
+        bot = lerpRgb([20, 32, 72], [28, 14, 58], t);
+      } else {
+        const t = Math.min(1, (altM - 46000) / 5000);
+        top = lerpRgb([2, 3, 10], [254, 249, 195], t);
+        bot = lerpRgb([28, 14, 58], [186, 230, 253], t);
+      }
+
+      const grad = ctx.createLinearGradient(0, 0, 0, H());
+      grad.addColorStop(0, `rgb(${top[0]},${top[1]},${top[2]})`);
+      grad.addColorStop(1, `rgb(${bot[0]},${bot[1]},${bot[2]})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W(), H());
+    }
+
+    function worldAltToScreenY(altM, camAltM) {
+      return H() * 0.62 - (altM - camAltM) * PX_PER_METER;
+    }
+
+    function draw() {
+      ctx.save();
+      if (state.shakeIntensity > 0.05) {
+        const sx = (Math.random() - 0.5) * state.shakeIntensity * 2;
+        const sy = (Math.random() - 0.5) * state.shakeIntensity * 2;
+        ctx.translate(sx, sy);
+      }
+
+      const camAlt = state.mode === "flying" ? state.rocket.y : 0;
+      drawSky(camAlt);
+      const nowMs = performance.now();
+
+      for (const s of state.stars) {
+        const sy = worldAltToScreenY(s.altM, camAlt);
+        if (sy < -10 || sy > H() + 10) continue;
+        const sx = s.xRatio * W();
+        const alpha = 0.4 + 0.6 * Math.sin(nowMs * 0.004 + s.twinkle);
+        ctx.fillStyle = `rgba(${s.hue},${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const a of state.auroras) {
+        const sy = worldAltToScreenY(a.altM, camAlt);
+        if (sy < -120 || sy > H() + 120) continue;
+        ctx.save();
+        ctx.strokeStyle = a.color;
+        ctx.lineWidth = 28;
+        ctx.beginPath();
+        for (let x = 0; x <= W(); x += 32) {
+          const y = sy + Math.sin(x * 0.012 + nowMs * 0.0015 + a.phase) * 20;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const pSy = worldAltToScreenY(state.planet.altM, camAlt);
+      if (pSy > -220 && pSy < H() + 220) {
+        const pSx = W() * state.planet.xRatio;
+        ctx.save();
+        ctx.translate(pSx, pSy);
+        const pGrad = ctx.createLinearGradient(-state.planet.radius, 0, state.planet.radius, 0);
+        pGrad.addColorStop(0, "#fb923c");
+        pGrad.addColorStop(0.55, "#f59e0b");
+        pGrad.addColorStop(1, "#9a3412");
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, state.planet.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.45)";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, state.planet.radius * 1.75, state.planet.radius * 0.34, -0.22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const g of state.galaxies) {
+        const sy = worldAltToScreenY(g.altM, camAlt);
+        if (sy < -260 || sy > H() + 260) continue;
+        const sx = g.xRatio * W();
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(g.tilt);
+
+        const grd = ctx.createRadialGradient(0, 0, 4, 0, 0, g.rx);
+        grd.addColorStop(0, g.core);
+        grd.addColorStop(0.32, g.mid);
+        grd.addColorStop(0.72, g.outer);
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, g.rx, g.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const moonSy = worldAltToScreenY(state.moon.altM, camAlt);
+      if (moonSy > -180 && moonSy < H() + 180) {
+        const moonSx = W() * state.moon.xRatio;
+        ctx.save();
+        const mGrad = ctx.createLinearGradient(moonSx - state.moon.radius, moonSy - state.moon.radius, moonSx + state.moon.radius, moonSy + state.moon.radius);
+        mGrad.addColorStop(0, "#f8fafc");
+        mGrad.addColorStop(1, "#94a3b8");
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.arc(moonSx, moonSy, state.moon.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const c of state.clouds) {
+        const sy = worldAltToScreenY(c.altM, camAlt);
+        if (sy < -90 || sy > H() + 90) continue;
+        const span = W() + 260;
+        const sx = (((c.xRatio * W() + nowMs * 0.001 * c.speed) % span) + span) % span - 130;
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${c.shade.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 4, c.w * 0.52, c.h * 0.42, 0, 0, Math.PI * 2);
+        for (let p = 0; p < c.puffs; p++) {
+          const frac = (p / Math.max(1, c.puffs - 1)) - 0.5;
+          ctx.arc(sx + frac * c.w * 0.58, sy - Math.cos(frac * Math.PI) * 6, c.h * (0.48 + 0.15 * Math.cos(frac * Math.PI)), 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const groundSy = worldAltToScreenY(0, camAlt);
+      if (groundSy < H() + 140) {
+        for (const mt of state.mountains) {
+          const mx = mt.x * W();
+          const mw = mt.w * W();
+          const mh = mt.h;
+          const mGrad = ctx.createLinearGradient(0, groundSy - mh, 0, groundSy);
+          mGrad.addColorStop(0, mt.c1);
+          mGrad.addColorStop(1, mt.c2);
+          ctx.fillStyle = mGrad;
+          ctx.beginPath();
+          ctx.moveTo(mx, groundSy);
+          ctx.lineTo(mx + mw * 0.5, groundSy - mh);
+          ctx.lineTo(mx + mw, groundSy);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        const turfGrad = ctx.createLinearGradient(0, groundSy, 0, groundSy + 180);
+        turfGrad.addColorStop(0, "#22c55e");
+        turfGrad.addColorStop(0.25, "#15803d");
+        turfGrad.addColorStop(1, "#052e16");
+        ctx.fillStyle = turfGrad;
+        ctx.fillRect(0, groundSy, W(), H() - groundSy + 180);
+
+        const padX = W() * 0.5;
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(padX - 54, groundSy - 10, 108, 14);
+        ctx.fillStyle = "#eab308";
+        ctx.fillRect(padX - 42, groundSy - 14, 84, 4);
+      }
+
+      for (const coin of state.coins) {
+        if (coin.collected) continue;
+        const sy = worldAltToScreenY(coin.altM, camAlt);
+        if (sy < -50 || sy > H() + 50) continue;
+        const bob = Math.sin(coin.pulse) * 3;
+        ctx.save();
+        ctx.translate(coin.x, sy + bob);
+        const cGrad = ctx.createLinearGradient(-coin.r, -coin.r, coin.r, coin.r);
+        cGrad.addColorStop(0, "#fef08a");
+        cGrad.addColorStop(0.5, "#fbbf24");
+        cGrad.addColorStop(1, "#d97706");
+        ctx.fillStyle = cGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, coin.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fffbeb";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#451a03";
+        ctx.font = "bold 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("¢", 0, 1);
+        ctx.restore();
+      }
+
+      for (const s of state.smoke) {
+        const alpha = Math.max(0, (s.life / s.maxLife) * 0.45);
+        ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const p of state.particles) {
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = `rgba(251, 146, 60, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const rx = state.mode === "flying" ? state.rocket.x : W() * 0.5;
+      const ry = state.mode === "flying" ? H() * 0.62 : groundSy - 28;
+      const rAngle = state.mode === "flying" ? state.rocket.angle : 0;
+      const pal = getExhaustPalette(state.upgrades.thrust);
+
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(rAngle);
+
+      if (state.mode === "flying" && state.rocket.thrusting) {
+        const flicker = (18 + Math.sin(state.rocket.flamePhase) * 6 + Math.random() * 8) * pal.scale;
+        const halfW = 9 * pal.scale;
+        const outerFlame = ctx.createLinearGradient(0, 18, 0, 18 + flicker + 12);
+        outerFlame.addColorStop(0, pal.core);
+        outerFlame.addColorStop(0.45, pal.mid);
+        outerFlame.addColorStop(1, pal.outer);
+        ctx.fillStyle = outerFlame;
+        ctx.beginPath();
+        ctx.moveTo(-halfW, 18);
+        ctx.quadraticCurveTo(0, 18 + flicker + 14, halfW, 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.moveTo(-10, 7); ctx.lineTo(-22, 22); ctx.lineTo(-10, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(10, 7); ctx.lineTo(22, 22); ctx.lineTo(10, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      const hullGrad = ctx.createLinearGradient(-11, 0, 11, 0);
+      hullGrad.addColorStop(0, "#cbd5e1");
+      hullGrad.addColorStop(0.45, "#ffffff");
+      hullGrad.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = hullGrad;
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-11, -14, 22, 35, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(-10, 8, 20, 4);
+
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(-11, -11); ctx.lineTo(0, -30); ctx.lineTo(11, -11);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#0284c7";
+      ctx.beginPath();
+      ctx.arc(0, -3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    renderUpgrades();
+    updateHUD();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
