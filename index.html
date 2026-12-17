@@ -11,10 +11,13 @@
     #stageWrap {
       position: relative;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: auto;
+      overscroll-behavior: contain;
       background: #02040a;
     }
 
@@ -30,9 +33,10 @@
     #stage.mobile-16x9 {
       aspect-ratio: 16 / 9;
       /* Slightly shorter frame with side gutters on mobile. */
-      width: min(calc(100vw - 24px), calc((100dvh - 48px) * 16 / 9));
-      height: min(calc(100dvh - 48px), calc((100vw - 24px) * 9 / 16));
+      width: calc(min(calc(100vw - 24px), calc((100dvh - 48px) * 16 / 9)) * var(--mobile-stage-scale, 1));
+      height: calc(min(calc(100dvh - 48px), calc((100vw - 24px) * 9 / 16)) * var(--mobile-stage-scale, 1));
       flex: 0 0 auto;
+      margin: auto;
       border: 3px solid rgba(148, 163, 184, 0.58);
       border-radius: 12px;
     }
@@ -42,8 +46,8 @@
     @media (orientation: landscape) {
       #stage.mobile-16x9 {
         aspect-ratio: 2.15 / 1;
-        width: min(calc(100vw - 24px), calc((100dvh - 48px) * 2.15));
-        height: min(calc(100dvh - 48px), calc((100vw - 24px) / 2.15));
+        width: calc(min(calc(100vw - 24px), calc((100dvh - 48px) * 2.15)) * var(--mobile-stage-scale, 1));
+        height: calc(min(calc(100dvh - 48px), calc((100vw - 24px) / 2.15)) * var(--mobile-stage-scale, 1));
       }
     }
 
@@ -342,6 +346,30 @@
       height: 62px !important;
       font-size: 15px !important;
     }
+
+    .screen-size-tools {
+      position: absolute; top: 122px; right: 12px; z-index: 18;
+      display: none; flex-direction: column; align-items: flex-end; gap: 7px;
+    }
+    #stage.mobile-16x9 .screen-size-tools { display: flex; }
+    .screen-size-toggle {
+      color: #f8fafc; background: rgba(9, 20, 42, .92);
+      border: 1px solid rgba(148, 163, 184, .45); padding: 8px 11px;
+      border-radius: 10px; font-size: 11px; box-shadow: 0 5px 18px #0006;
+    }
+    .screen-size-panel {
+      display: none; width: 190px; padding: 10px 12px;
+      border-radius: 12px; background: rgba(9, 20, 42, .96);
+      border: 1px solid rgba(148, 163, 184, .4); box-shadow: 0 8px 24px #0008;
+    }
+    .screen-size-panel.open { display: block; }
+    .screen-size-panel label { display:flex; justify-content:space-between; gap:10px; font-size:11px; margin-bottom:8px; color:#e2e8f0; }
+    .screen-size-panel input { width:100%; accent-color:#38bdf8; touch-action:pan-y; }
+    .screen-size-note { color:#94a3b8; font-size:9px; margin-top:5px; }
+    @media (max-width:650px) {
+      .screen-size-tools { top: 112px; right: 8px; }
+      .screen-size-panel { width: 170px; }
+    }
 </style>
 </head>
 <body>
@@ -411,6 +439,15 @@
         </div>
       </div>
 
+      <div class="screen-size-tools" id="screenSizeTools">
+        <button type="button" class="screen-size-toggle" id="screenSizeToggle" aria-expanded="false">⤢ Screen size</button>
+        <div class="screen-size-panel" id="screenSizePanel">
+          <label for="screenSizeSlider"><span>Game size</span><strong id="screenSizeValue">100%</strong></label>
+          <input id="screenSizeSlider" type="range" min="75" max="130" step="1" value="100" />
+          <div class="screen-size-note">Increase to cover the black space. Scroll to view edges.</div>
+        </div>
+      </div>
+
       <div class="controls-hint" id="hintBar">
         <b>SPACE / W / ↑</b> Thrust &nbsp;•&nbsp; <b>A / D / ← / →</b> Steer &nbsp;•&nbsp; Collect <b>🪙 Coins</b> &nbsp;•&nbsp; Click <b>End Run</b> anytime
       </div>
@@ -468,6 +505,20 @@
     const ctx = canvas.getContext("2d");
 
     let deviceMode = null; // "mobile" | "pc"
+    const stageSizeSlider = document.getElementById("screenSizeSlider");
+    const stageSizeValue = document.getElementById("screenSizeValue");
+    const stageSizePanel = document.getElementById("screenSizePanel");
+    const stageSizeToggle = document.getElementById("screenSizeToggle");
+    stageSizeToggle.addEventListener("click", () => {
+      const opened = stageSizePanel.classList.toggle("open");
+      stageSizeToggle.setAttribute("aria-expanded", String(opened));
+    });
+    stageSizeSlider.addEventListener("input", () => {
+      const percent = Number(stageSizeSlider.value);
+      stageEl.style.setProperty("--mobile-stage-scale", String(percent / 100));
+      stageSizeValue.textContent = percent + "%";
+      requestAnimationFrame(resize);
+    });
     // Draw in a height-scaled logical coordinate space so the rocket, scenery,
     // HUD and touch controls all resize together instead of keeping fixed pixels.
     const DESIGN_HEIGHT = 540;
@@ -504,10 +555,14 @@
 
       if (mode === "mobile") {
         stageEl.classList.add("mobile-16x9");
+        stageEl.style.setProperty("--mobile-stage-scale", String(Number(stageSizeSlider.value) / 100));
+        document.getElementById("stageWrap").style.overflow = "auto";
         document.getElementById("touchPads").classList.add("active");
         document.getElementById("hintBar").textContent = "Use touch buttons or keyboard • Collect 🪙 Coins • Tap End Run anytime";
       } else {
         stageEl.classList.remove("mobile-16x9");
+        stageEl.style.removeProperty("--mobile-stage-scale");
+        document.getElementById("stageWrap").style.overflow = "hidden";
         document.getElementById("touchPads").classList.remove("active");
         document.getElementById("hintBar").innerHTML =
           "<b>SPACE / W / ↑</b> Thrust &nbsp;•&nbsp; <b>A / D / ← / →</b> Steer &nbsp;•&nbsp; Collect <b>🪙 Coins</b> &nbsp;•&nbsp; Click <b>End Run</b> anytime";
