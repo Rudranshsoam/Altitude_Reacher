@@ -29,15 +29,22 @@
 
     #stage.mobile-16x9 {
       aspect-ratio: 16 / 9;
-      /* Keep a small gutter at both sides and a little breathing room vertically. */
-      width: min(calc(100vw - 24px), calc((100dvh - 16px) * 16 / 9));
-      height: min(calc(100dvh - 16px), calc((100vw - 24px) * 9 / 16));
+      /* Slightly shorter frame with side gutters on mobile. */
+      width: min(calc(100vw - 24px), calc((100dvh - 48px) * 16 / 9));
+      height: min(calc(100dvh - 48px), calc((100vw - 24px) * 9 / 16));
       flex: 0 0 auto;
-      border-left: 3px solid rgba(148, 163, 184, 0.58);
-      border-right: 3px solid rgba(148, 163, 184, 0.58);
-      border-top: 1px solid rgba(148, 163, 184, 0.24);
-      border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+      border: 3px solid rgba(148, 163, 184, 0.58);
       border-radius: 12px;
+    }
+
+    /* In landscape Mobile mode, use more of the available width instead of
+       letting the viewport height keep the game frame unnecessarily narrow. */
+    @media (orientation: landscape) {
+      #stage.mobile-16x9 {
+        aspect-ratio: 2.15 / 1;
+        width: min(calc(100vw - 24px), calc((100dvh - 48px) * 2.15));
+        height: min(calc(100dvh - 48px), calc((100vw - 24px) / 2.15));
+      }
     }
 
     @media (max-width: 650px) {
@@ -293,7 +300,49 @@
       box-shadow: 0 10px 26px rgba(34, 197, 94, 0.35);
     }
     .btn-launch:hover { filter: brightness(1.08); }
-  </style>
+  
+    /* Mobile touch controls: keep them visibly higher and slightly larger.
+       This rule is intentionally last so it overrides the earlier mobile/base rules. */
+    @media (max-width: 650px) {
+      #stage .touch-pads {
+        bottom: 42px !important;
+        left: 10px !important;
+        right: 10px !important;
+      }
+      #stage .touch-group { gap: 11px !important; }
+      #stage .touch-btn {
+        width: 58px !important;
+        height: 54px !important;
+        font-size: 18px !important;
+        border-radius: 15px !important;
+      }
+      #stage .touch-thrust {
+        width: 116px !important;
+        height: 54px !important;
+        font-size: 14px !important;
+      }
+    }
+
+    /* These rules follow the selected Mobile mode, not the browser width.
+       This also works when Mobile mode is previewed on a wide desktop screen. */
+    #stage.mobile-16x9 .touch-pads {
+      bottom: 34px !important;
+      left: 14px !important;
+      right: 14px !important;
+    }
+    #stage.mobile-16x9 .touch-group { gap: 12px !important; }
+    #stage.mobile-16x9 .touch-btn {
+      width: 68px !important;
+      height: 62px !important;
+      font-size: 20px !important;
+      border-radius: 16px !important;
+    }
+    #stage.mobile-16x9 .touch-thrust {
+      width: 132px !important;
+      height: 62px !important;
+      font-size: 15px !important;
+    }
+</style>
 </head>
 <body>
   <div class="device-screen" id="deviceScreen">
