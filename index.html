@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
   <title>Altitude Odyssey v9 — 2D Rocket Launch</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #040712; color: #f8fafc; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; min-height: 100dvh; overflow: hidden; background: #040712; color: #f8fafc; user-select: none; -webkit-user-select: none; }
 
     #stageWrap {
       position: relative;
@@ -29,10 +29,46 @@
 
     #stage.mobile-16x9 {
       aspect-ratio: 16 / 9;
-      width: min(100vw, calc(100vh * 16 / 9));
-      height: min(100vh, calc(100vw * 9 / 16));
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
+      flex: 0 0 auto;
       border: 1px solid rgba(148, 163, 184, 0.32);
       border-radius: 14px;
+    }
+
+    @media (max-width: 650px) {
+      .device-card { padding: 22px 16px; }
+      .device-card h1 { font-size: clamp(20px, 5vw, 26px); }
+      .device-choices { gap: 9px; }
+      .btn-device { padding: 15px 8px; font-size: 13px; }
+      .hud { top: 6px; left: 6px; right: 6px; gap: 5px; }
+      .panel { padding: 6px 8px; border-radius: 9px; }
+      .stats { gap: 7px 10px; }
+      .stat-label { font-size: 8px; }
+      .stat-value { font-size: 12px; }
+      .zone-badge { font-size: 9px; }
+      .fuel-box { min-width: 112px; }
+      .btn-small, .btn-end-run { padding: 6px 7px; font-size: 9px; }
+      .hud-buttons { gap: 4px; }
+      .controls-hint { display: none; }
+      .touch-pads { bottom: 8px; left: 8px; right: 8px; }
+      .touch-btn { width: 48px; height: 44px; }
+      .touch-thrust { width: 86px; }
+      .overlay { padding: 7px; }
+      .modal { padding: 12px; max-height: 96%; border-radius: 13px; }
+      .modal h1 { font-size: 18px; }
+      .modal p.sub { font-size: 10px; margin-bottom: 8px; }
+      .run-summary { gap: 5px; padding: 7px; margin-bottom: 8px; }
+      .sum-item div:first-child { font-size: 8px; }
+      .sum-item div:last-child { font-size: 12px; }
+      .upgrades-grid { gap: 6px; margin-bottom: 8px; }
+      .upgrade-card { padding: 7px; gap: 5px; }
+      .up-title { font-size: 10px; }
+      .up-desc, .up-lvl { font-size: 9px; }
+      .btn-buy { min-width: 0; padding: 7px 6px; font-size: 9px; }
+      .rebirth-box { padding: 8px; gap: 6px; margin-bottom: 8px; }
+      .btn-rebirth { min-width: 0; padding: 8px; font-size: 9px; }
+      .btn-launch { padding: 9px 15px; font-size: 12px; }
     }
 
     canvas { display: block; width: 100%; height: 100%; }
@@ -379,17 +415,33 @@
     const ctx = canvas.getContext("2d");
 
     let deviceMode = null; // "mobile" | "pc"
-    const W = () => stageEl.clientWidth || 1;
-    const H = () => stageEl.clientHeight || 1;
+    // Draw in a height-scaled logical coordinate space so the rocket, scenery,
+    // HUD and touch controls all resize together instead of keeping fixed pixels.
+    const DESIGN_HEIGHT = 540;
+    let viewScale = 1;
+    const W = () => (stageEl.clientWidth || 1) / viewScale;
+    const H = () => (stageEl.clientHeight || 1) / viewScale;
     const PX_PER_METER = 12;
 
     function resize() {
-      const dpr = window.devicePixelRatio || 1;
-      const cw = W();
-      const ch = H();
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const cw = Math.max(1, stageEl.clientWidth);
+      const ch = Math.max(1, stageEl.clientHeight);
+      viewScale = ch / DESIGN_HEIGHT;
       canvas.width = Math.max(1, Math.floor(cw * dpr));
       canvas.height = Math.max(1, Math.floor(ch * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.style.width = cw + "px";
+      canvas.style.height = ch + "px";
+      ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, 0, 0);
+
+      // These are HTML overlays (not canvas drawings), so scale them in step
+      // with the game scene on narrow/tall mobile screens.
+      ["hud", "controls-hint", "touch-pads"].forEach((cls) => {
+        const el = stageEl.querySelector("." + cls);
+        if (el) el.style.zoom = String(viewScale);
+      });
+      const modal = stageEl.querySelector(".modal");
+      if (modal) modal.style.zoom = String(viewScale);
     }
 
     function applyDeviceMode(mode) {
@@ -432,6 +484,10 @@
     });
 
     window.addEventListener("resize", resize);
+    window.addEventListener("orientationchange", () => requestAnimationFrame(resize));
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => resize()).observe(stageEl);
+    }
     resize();
 
     const BASE_UPGRADE_LVL = 1;
@@ -856,7 +912,7 @@
         const baseRate = 0.3;
         const altScale = 1 + Math.pow(currentM / 1800, 1.05);
         const upgradeMult = 1 + state.upgrades.payout * 0.25;
-        const raw = deltaM * baseRate * altScale * upgradeMult * getRebirthMult();
+        const raw = deltaM * baseRate * altScale * upgradeMult * getRebirthMult() * 7;
         const whole = Math.floor(raw);
         state._creditFrac += raw - whole;
         let gained = whole;
@@ -1116,7 +1172,7 @@
           const zIdx = getCurrentZoneIndex(coin.altM);
           const zone = ZONES[zIdx];
           const upgradeMult = 1 + state.upgrades.payout * 0.25;
-          const gained = Math.round(zone.coinVal * upgradeMult * getRebirthMult());
+          const gained = Math.round(zone.coinVal * upgradeMult * getRebirthMult() * 7);
           state.credits += gained;
           state.runEarnedCredits += gained;
           audio.playCoin(zIdx);
