@@ -29,11 +29,15 @@
 
     #stage.mobile-16x9 {
       aspect-ratio: 16 / 9;
-      width: min(100vw, calc(100dvh * 16 / 9));
-      height: min(100dvh, calc(100vw * 9 / 16));
+      /* Keep a small gutter at both sides and a little breathing room vertically. */
+      width: min(calc(100vw - 24px), calc((100dvh - 16px) * 16 / 9));
+      height: min(calc(100dvh - 16px), calc((100vw - 24px) * 9 / 16));
       flex: 0 0 auto;
-      border: 1px solid rgba(148, 163, 184, 0.32);
-      border-radius: 14px;
+      border-left: 3px solid rgba(148, 163, 184, 0.58);
+      border-right: 3px solid rgba(148, 163, 184, 0.58);
+      border-top: 1px solid rgba(148, 163, 184, 0.24);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 12px;
     }
 
     @media (max-width: 650px) {
